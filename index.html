@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Speed Racer - Mobile Touch Edition</title>
+    <style>
+        body {
+            margin: 0; padding: 0; background-color: #111; color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex; flex-direction: column; align-items: center;
+            overflow-x: hidden; touch-action: pan-y; /* Prevent pull-to-refresh & zoom */
+        }
+        h1 { margin-top: 10px; margin-bottom: 5px; color: #ff5500; text-shadow: 0 0 20px #ff0055; font-style: italic; font-weight: 900; font-size: 24px;}
+        
+        #gameContainer { position: relative; width: 100%; max-width: 400px; display: flex; justify-content: center; }
+        canvas {
+            background-color: #333; border: 4px solid #fff;
+            border-radius: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.9);
+            max-width: 95vw; height: auto;
+        }
+        
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0, 0, 0, 0.9);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            border-radius: 10px; z-index: 10;
+        }
+        .hidden { display: none !important; }
+        
+        input {
+            padding: 10px; font-size: 16px; border-radius: 5px; border: 2px solid #ff5500;
+            outline: none; text-align: center; background: #222; color: white; margin-bottom: 15px; width: 70%;
+        }
+        
+        .color-picker { margin-bottom: 20px; text-align: center; }
+        .color-picker p { margin: 0 0 10px 0; font-size: 14px; color: #ccc; }
+        .colors { display: flex; gap: 12px; justify-content: center; }
+        .color-swatch { 
+            width: 30px; height: 30px; border-radius: 50%; cursor: pointer; 
+            border: 2px solid transparent; transition: 0.2s; 
+        }
+        .color-swatch.selected { 
+            border: 2px solid white; transform: scale(1.2); box-shadow: 0 0 10px white; 
+        }
+
+        .start-btn {
+            padding: 12px 25px; font-size: 18px; font-weight: bold; background: #ff0055;
+            color: white; border: none; border-radius: 5px; cursor: pointer; text-transform: uppercase;
+            box-shadow: 0 0 15px #ff0055; transition: 0.2s;
+        }
+        .start-btn:active { transform: scale(0.95); }
+
+        /* --- MOBILE CONTROLS UI --- */
+        #mobileControls {
+            width: 100%; max-width: 400px;
+            display: flex; flex-direction: column; gap: 10px;
+            margin-top: 10px; padding: 0 10px; box-sizing: border-box;
+        }
+        .ctrl-row { display: flex; gap: 10px; }
+        .ctrl-btn {
+            flex: 1; padding: 15px 5px; font-size: 16px; font-weight: bold;
+            border-radius: 8px; border: none; cursor: pointer;
+            background: #444; color: white; box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            user-select: none; -webkit-user-select: none; touch-action: manipulation;
+        }
+        .ctrl-btn:active { background: #666; transform: translateY(2px); box-shadow: 0 2px 5px rgba(0,0,0,0.5); }
+        .fire-btn { background: #00e5ff; color: black; }
+        .fire-btn:active { background: #00b3cc; }
+        .nuke-btn { background: #ff5500; color: white; }
+        .nuke-btn:active { background: #cc4400; }
+
+        .instructions { margin-top: 10px; font-size: 0.9em; text-align: center; color: #bbb; line-height: 1.4; padding: 0 10px; }
+    </style>
+</head>
+<body>
+
+    <h1>SPEED RACER : MOBILE RUSH</h1>
+    
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="400" height="600"></canvas>
+        
+        <div id="startScreen" class="overlay">
+            <h2 style="color: #ff5500; margin-bottom: 5px; font-size: 26px;">PREPARE FOR WAR!</h2>
+            
+            <p style="margin-bottom: 10px; font-size: 14px;">Enter your name:</p>
+            <input type="text" id="playerNameInput" placeholder="Your Name" maxlength="12" autocomplete="off">
+            
+            <div class="color-picker">
+                <p>Choose your Battle Car color:</p>
+                <div class="colors">
+                    <div class="color-swatch selected" data-color="#00e5ff" style="background: #00e5ff;"></div> 
+                    <div class="color-swatch" data-color="#33ff33" style="background: #33ff33;"></div> 
+                    <div class="color-swatch" data-color="#ffcc00" style="background: #ffcc00;"></div> 
+                    <div class="color-swatch" data-color="#cc33ff" style="background: #cc33ff;"></div> 
+                    <div class="color-swatch" data-color="#ffffff" style="background: #ffffff;"></div> 
+                </div>
+            </div>
+
+            <button id="startBtn" class="start-btn">START BATTLE</button>
+        </div>
+    </div>
+
+    <div id="mobileControls">
+        <div class="ctrl-row">
+            <button id="btnLeft" class="ctrl-btn">⬅️ LEFT</button>
+            <button id="btnRight" class="ctrl-btn">RIGHT ➡️</button>
+        </div>
+        <div class="ctrl-row">
+            <button id="btnFire" class="ctrl-btn fire-btn">🔫 FIRE</button>
+            <button id="btnNuke" class="ctrl-btn nuke-btn">🚀 NUKE</button>
+        </div>
+    </div>
+    
+    <div class="instructions">
+        Tap canvas to Restart. Defeat 3 Bosses to WIN! 🏆<br>
+        🛡️ Shield | ⭐ Upgrade | ➕ Health
+    </div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        // --- Audio System ---
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx;
+
+        function initAudio() {
+            if (!audioCtx) audioCtx = new AudioContext();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function playSound(type) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            osc.connect(gainNode); gainNode.connect(audioCtx.destination);
+
+            if (type === 'score') {
+                osc.type = 'sine'; osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.1);
+                gainNode.gain.setValueAtTime(0.05, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+            } else if (type === 'hurt') {
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(200, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(50, audioCtx.currentTime + 0.3);
+                gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+            } else if (type === 'crash') {
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(30, audioCtx.currentTime + 0.6);
+                gainNode.gain.setValueAtTime(0.4, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.6);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.6);
+            } else if (type === 'heal') {
+                osc.type = 'sine'; osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+                osc.frequency.linearRampToValueAtTime(800, audioCtx.currentTime + 0.3);
+                gainNode.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.3);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+            } else if (type === 'upgrade') {
+                osc.type = 'sine'; osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+                osc.frequency.linearRampToValueAtTime(900, audioCtx.currentTime + 0.4);
+                gainNode.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.4);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+            } else if (type === 'shoot') {
+                osc.type = 'square'; osc.frequency.setValueAtTime(1200, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(200, audioCtx.currentTime + 0.1);
+                gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+            } else if (type === 'blast') {
+                osc.type = 'square'; osc.frequency.setValueAtTime(100, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(20, audioCtx.currentTime + 0.2);
+                gainNode.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+            } else if (type === 'missile_launch') {
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(50, audioCtx.currentTime);
+                osc.frequency.linearRampToValueAtTime(150, audioCtx.currentTime + 0.8);
+                gainNode.gain.setValueAtTime(0.4, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.8);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.8);
+            } else if (type === 'massive_blast') {
+                osc.type = 'square'; osc.frequency.setValueAtTime(80, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(10, audioCtx.currentTime + 1.5);
+                gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 1.5);
+                osc.start(); osc.stop(audioCtx.currentTime + 1.5);
+            } else if (type === 'boss_warning') {
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(50, audioCtx.currentTime);
+                osc.frequency.linearRampToValueAtTime(100, audioCtx.currentTime + 1);
+                gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 1);
+                osc.start(); osc.stop(audioCtx.currentTime + 1);
+            } else if (type === 'victory') {
+                osc.type = 'sine'; osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+                osc.frequency.setValueAtTime(600, audioCtx.currentTime + 0.2);
+                osc.frequency.setValueAtTime(800, audioCtx.currentTime + 0.4);
+                osc.frequency.setValueAtTime(1200, audioCtx.currentTime + 0.6);
+                gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 2);
+                osc.start(); osc.stop(audioCtx.currentTime + 2);
+            }
+        }
+
+        // --- Game Variables ---
+        let gameState = "START"; 
+        let playerName = "Commander";
+        let playerColor = "#00e5ff"; 
+        let leaderBoard = JSON.parse(localStorage.getItem("speedRacerLeaderboard")) || []; 
+        
+        let player = { x: 175, y: 480, width: 45, height: 80, speed: 7, dx: 0, hp: 3, maxHp: 3 };
+        let weaponLevel = 1; 
+        
+        let enemies = []; let powerUps = []; let lasers = []; let bossLasers = []; let explosions = []; 
+        let shieldActive = false; let score = 0; let crashSoundPlayed = false;
+        
+        let gameSpeed = 5; let roadOffset = 0; let framesUntilSpawn = 50; let frameCount = 0;
+
+        // --- Triple Nuke Missile Logic ---
+        let heavyMissiles = [];
+        let lastMissileTime = -5000; 
+        let missileCooldown = 5000; 
+
+        // --- Multi-Boss Logic ---
+        let bossesDefeated = 0;
+        let boss = {
+            active: false, level: 1, x: 160, y: -200, width: 80, height: 120, 
+            hp: 200, maxHp: 200, dx: 3, color: "#111", glow: "#ff0055"
+        };
+
+        const startScreen = document.getElementById("startScreen");
+        const startBtn = document.getElementById("startBtn");
+        const nameInput = document.getElementById("playerNameInput");
+        const colorSwatches = document.querySelectorAll(".color-swatch");
+
+        colorSwatches.forEach(swatch => {
+            swatch.addEventListener("click", (e) => {
+                colorSwatches.forEach(s => s.classList.remove("selected"));
+                e.target.classList.add("selected");
+                playerColor = e.target.getAttribute("data-color");
+            });
+        });
+
+        startBtn.addEventListener("click", () => {
+            let inputName = nameInput.value.trim();
+            if (inputName !== "") playerName = inputName;
+            startScreen.classList.add("hidden"); 
+            initAudio(); resetGame(); gameState = "PLAYING";
+        });
+
+        function resetGame() {
+            enemies = []; powerUps = []; lasers = []; bossLasers = []; explosions = []; heavyMissiles = [];
+            shieldActive = false; weaponLevel = 1; score = 0; bossesDefeated = 0;
+            gameSpeed = 5; roadOffset = 0; framesUntilSpawn = 50; frameCount = 0;
+            player.x = 175; player.dx = 0; player.hp = player.maxHp; crashSoundPlayed = false;
+            lastMissileTime = Date.now() - missileCooldown; 
+            boss.active = false; boss.y = -200;
+        }
+
+        function saveScore() {
+            leaderBoard.push({ name: playerName, score: score });
+            leaderBoard.sort((a, b) => b.score - a.score);
+            leaderBoard = leaderBoard.slice(0, 5);
+            localStorage.setItem("speedRacerLeaderboard", JSON.stringify(leaderBoard));
+        }
+
+        function drawCar(x, y, color, isPlayer = false) {
+            ctx.fillStyle = color;
+            ctx.beginPath(); ctx.roundRect(x, y, player.width, player.height, 8); ctx.fill();
+            
+            ctx.fillStyle = "#111";
+            ctx.fillRect(x + 5, y + 15, player.width - 10, 20); 
+            ctx.fillRect(x + 5, y + 55, player.width - 10, 15); 
+            
+            if(isPlayer) { 
+                ctx.fillStyle = "yellow";
+                ctx.fillRect(x + 5, y - 5, 10, 5); ctx.fillRect(x + 30, y - 5, 10, 5);
+                
+                ctx.fillStyle = weaponLevel === 3 ? "gold" : "silver";
+                if (weaponLevel >= 1) { ctx.fillRect(x + 10, y - 10, 5, 10); ctx.fillRect(x + 30, y - 10, 5, 10); }
+                if (weaponLevel >= 2) { ctx.fillRect(x + 20, y - 12, 5, 12); }
+                if (weaponLevel === 3) { ctx.fillRect(x - 2, y + 10, 5, 10); ctx.fillRect(x + 42, y + 10, 5, 10); }
+            }
+        }
+
+        function spawnBoss(level) {
+            boss.active = true; boss.level = level; boss.y = -200; boss.x = canvas.width/2 - 40;
+            playSound('boss_warning');
+            
+            if (level === 1) {
+                boss.maxHp = 200; boss.hp = 200; boss.dx = 3; 
+                boss.color = "#222"; boss.glow = "#cc33ff"; boss.width = 80; boss.height = 120;
+            } else if (level === 2) {
+                boss.maxHp = 450; boss.hp = 450; boss.dx = 4.5; 
+                boss.color = "#002244"; boss.glow = "#00e5ff"; boss.width = 90; boss.height = 130;
+            } else if (level === 3) {
+                boss.maxHp = 1000; boss.hp = 1000; boss.dx = 6; 
+                boss.color = "#330000"; boss.glow = "#ff0000"; boss.width = 110; boss.height = 150;
+            }
+        }
+
+        function drawBoss() {
+            ctx.shadowBlur = 20; ctx.shadowColor = boss.glow;
+            ctx.fillStyle = boss.color;
+            ctx.beginPath(); ctx.roundRect(boss.x, boss.y, boss.width, boss.height, 15); ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = boss.glow; ctx.lineWidth = 3; ctx.stroke();
+
+            ctx.fillStyle = "rgba(255, 255, 255, 0.2)";
+            ctx.fillRect(boss.x + 10, boss.y + 20, boss.width - 20, 30); 
+            ctx.fillRect(boss.x + 15, boss.y + 80, boss.width - 30, 20); 
+            
+            ctx.fillStyle = "silver";
+            if(boss.level >= 1) {
+                ctx.fillRect(boss.x + 10, boss.y + boss.height, 15, 20);
+                ctx.fillRect(boss.x + boss.width - 25, boss.y + boss.height, 15, 20);
+            }
+            if(boss.level >= 2) { ctx.fillRect(boss.x + boss.width/2 - 10, boss.y + boss.height, 20, 25); }
+            if(boss.level === 3) {
+                ctx.fillRect(boss.x - 10, boss.y + boss.height - 20, 15, 30);
+                ctx.fillRect(boss.x + boss.width - 5, boss.y + boss.height - 20, 15, 30);
+            }
+            
+            ctx.fillStyle = "red"; ctx.fillRect(boss.x, boss.y - 15, boss.width, 8);
+            ctx.fillStyle = "#33ff33"; ctx.fillRect(boss.x, boss.y - 15, boss.width * (boss.hp / boss.maxHp), 8);
+        }
+
+        function takeDamage() {
+            if (shieldActive) {
+                shieldActive = false; playSound('blast');
+            } else {
+                player.hp -= 1;
+                if (player.hp <= 0) gameState = "GAMEOVER";
+                else playSound('hurt');
+            }
+        }
+
+        function triggerMassiveExplosion(x, y) {
+            playSound('massive_blast');
+            for(let i=0; i<20; i++) {
+                explosions.push({ 
+                    x: x + (Math.random() * 100 - 50), y: y + (Math.random() * 100 - 50), 
+                    radius: 10, maxRadius: 60 + Math.random() * 40, opacity: 1 
+                });
+            }
+            enemies = enemies.filter(e => {
+                if (Math.hypot((e.x + e.width/2) - x, (e.y + e.height/2) - y) < 150) {
+                    score += 20; return false;
+                }
+                return true;
+            });
+        }
+
+        function update() {
+            if (gameState === "GAMEOVER") {
+                if (!crashSoundPlayed) { playSound('crash'); saveScore(); crashSoundPlayed = true; }
+                return;
+            }
+            if (gameState === "VICTORY") {
+                if (Math.random() < 0.1) {
+                    explosions.push({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, radius: 5, maxRadius: 40 + Math.random() * 40, opacity: 1, isFirework: true });
+                    playSound('blast');
+                }
+                explosions = explosions.filter(exp => {
+                    exp.radius += 3; exp.opacity -= 0.03; return exp.opacity > 0;
+                });
+                return;
+            }
+            
+            if (gameState !== "PLAYING") return;
+
+            frameCount++; gameSpeed = 5 + (score / 50); roadOffset += gameSpeed;
+
+            player.x += player.dx;
+            if (player.x < 10) player.x = 10;
+            if (player.x + player.width > canvas.width - 10) player.x = canvas.width - player.width - 10;
+
+            // Boss Triggers
+            if (score >= 300 && bossesDefeated === 0 && !boss.active) spawnBoss(1);
+            if (score >= 800 && bossesDefeated === 1 && !boss.active) spawnBoss(2);
+            if (score >= 1500 && bossesDefeated === 2 && !boss.active) spawnBoss(3);
+
+            // Nuke Updates
+            heavyMissiles = heavyMissiles.filter(m => {
+                m.y -= m.speed; let exploded = false;
+
+                for (let j = bossLasers.length - 1; j >= 0; j--) {
+                    let bl = bossLasers[j];
+                    if (m.x < bl.x + bl.width && m.x + m.width > bl.x && m.y < bl.y + bl.height && m.y + m.height > bl.y) {
+                        bossLasers.splice(j, 1); score += 5; 
+                    }
+                }
+
+                if (boss.active && m.x < boss.x + boss.width && m.x + m.width > boss.x && m.y < boss.y + boss.height && m.y + m.height > boss.y) {
+                    boss.hp -= 50; exploded = true;
+                    if (boss.hp <= 0) {
+                        boss.active = false; bossesDefeated++; score += (boss.level * 300); 
+                        triggerMassiveExplosion(boss.x + boss.width/2, boss.y + boss.height/2);
+                        if(bossesDefeated >= 3) { gameState = "VICTORY"; saveScore(); playSound('victory'); }
+                    }
+                }
+
+                if (!exploded) {
+                    for (let i = 0; i < enemies.length; i++) {
+                        let e = enemies[i];
+                        if (m.x < e.x + e.width && m.x + m.width > e.x && m.y < e.y + e.height && m.y + m.height > e.y) {
+                            exploded = true; break; 
+                        }
+                    }
+                }
+                if (exploded) { triggerMassiveExplosion(m.x + m.width/2, m.y); return false; }
+                return m.y > -100; 
+            });
+
+            // Boss Actions
+            if (boss.active) {
+                if (boss.y < 40) { boss.y += 2; } 
+                else {
+                    boss.x += boss.dx;
+                    if (boss.x < 10 || boss.x + boss.width > canvas.width - 10) boss.dx *= -1; 
+
+                    let fireRate = 50 - (boss.level * 10); 
+                    if (frameCount % fireRate === 0) {
+                        playSound('shoot');
+                        if(boss.level === 1) {
+                            bossLasers.push({ x: boss.x + 15, y: boss.y + boss.height, width: 8, height: 25, speed: 10, dx: 0, color: boss.glow });
+                            bossLasers.push({ x: boss.x + boss.width - 23, y: boss.y + boss.height, width: 8, height: 25, speed: 10, dx: 0, color: boss.glow });
+                        } else if(boss.level === 2) {
+                            bossLasers.push({ x: boss.x + boss.width/2 - 4, y: boss.y + boss.height, width: 10, height: 25, speed: 11, dx: 0, color: boss.glow });
+                            bossLasers.push({ x: boss.x + 15, y: boss.y + boss.height, width: 10, height: 25, speed: 10, dx: -2, color: boss.glow });
+                            bossLasers.push({ x: boss.x + boss.width - 25, y: boss.y + boss.height, width: 10, height: 25, speed: 10, dx: 2, color: boss.glow });
+                        } else if(boss.level === 3) {
+                            bossLasers.push({ x: boss.x + boss.width/2 - 5, y: boss.y + boss.height, width: 12, height: 30, speed: 13, dx: 0, color: boss.glow });
+                            bossLasers.push({ x: boss.x + 20, y: boss.y + boss.height, width: 12, height: 30, speed: 12, dx: -3, color: boss.glow });
+                            bossLasers.push({ x: boss.x + boss.width - 32, y: boss.y + boss.height, width: 12, height: 30, speed: 12, dx: 3, color: boss.glow });
+                            bossLasers.push({ x: boss.x, y: boss.y + boss.height - 10, width: 12, height: 30, speed: 11, dx: -5, color: boss.glow });
+                            bossLasers.push({ x: boss.x + boss.width - 12, y: boss.y + boss.height - 10, width: 12, height: 30, speed: 11, dx: 5, color: boss.glow });
+                        }
+                    }
+                }
+                if (player.x < boss.x + boss.width && player.x + player.width > boss.x && player.y < boss.y + boss.height && player.y + player.height > boss.y) {
+                    takeDamage(); player.y += 50; explosions.push({ x: player.x + player.width/2, y: player.y, radius: 5, maxRadius: 30, opacity: 1 });
+                }
+            }
+
+            bossLasers = bossLasers.filter(l => {
+                l.y += l.speed; l.x += (l.dx || 0);
+                if (player.x < l.x + l.width && player.x + player.width > l.x && player.y < l.y + l.height && player.y + player.height > l.y) {
+                    takeDamage(); explosions.push({ x: player.x + player.width/2, y: player.y, radius: 5, maxRadius: 30, opacity: 1 }); return false; 
+                }
+                return l.y < canvas.height && l.x > 0 && l.x < canvas.width;
+            });
+
+            // --- PLAYER LASERS (Bullet Clash Logic) ---
+            lasers = lasers.filter(laser => {
+                laser.y -= laser.speed; laser.x += laser.dx; let hitTarget = false;
+                
+                for (let j = 0; j < bossLasers.length; j++) {
+                    let bl = bossLasers[j];
+                    if (laser.x < bl.x + bl.width && laser.x + laser.width > bl.x &&
+                        laser.y < bl.y + bl.height && laser.y + laser.height > bl.y) {
+                        hitTarget = true; bossLasers.splice(j, 1); playSound('blast');
+                        explosions.push({ x: laser.x + laser.width/2, y: laser.y, radius: 3, maxRadius: 15, opacity: 0.8 });
+                        score += 5; break;
+                    }
+                }
+                if (hitTarget) return false;
+
+                if (boss.active && laser.x < boss.x + boss.width && laser.x + laser.width > boss.x && laser.y < boss.y + boss.height && laser.y + laser.height > boss.y) {
+                    hitTarget = true; boss.hp -= 1; playSound('blast');
+                    explosions.push({ x: laser.x, y: laser.y, radius: 2, maxRadius: 20, opacity: 0.8 });
+                    
+                    if (boss.hp <= 0) {
+                        boss.active = false; bossesDefeated++; score += (boss.level * 300);
+                        triggerMassiveExplosion(boss.x + boss.width/2, boss.y + boss.height/2);
+                        if(bossesDefeated >= 3) { gameState = "VICTORY"; saveScore(); playSound('victory'); }
+                    }
+                }
+
+                if (!hitTarget) {
+                    for (let i = 0; i < enemies.length; i++) {
+                        let e = enemies[i];
+                        if (laser.x < e.x + e.width && laser.x + laser.width > e.x && laser.y < e.y + e.height && laser.y + laser.height > e.y) {
+                            hitTarget = true; playSound('blast');
+                            explosions.push({ x: e.x + e.width/2, y: e.y + e.height/2, radius: 5, maxRadius: 40, opacity: 1 });
+                            enemies.splice(i, 1); score += 20; break;
+                        }
+                    }
+                }
+                return !hitTarget && laser.y > 0 && laser.x > 0 && laser.x < canvas.width; 
+            });
+
+            explosions = explosions.filter(exp => { exp.radius += 4; exp.opacity -= 0.05; return exp.opacity > 0; });
+
+            if (!boss.active) { 
+                framesUntilSpawn--;
+                if (framesUntilSpawn <= 0) {
+                    let randomX = Math.random() * (canvas.width - player.width - 20) + 10;
+                    let enemySpeed = gameSpeed + (Math.random() * 2) + (bossesDefeated); 
+                    enemies.push({ x: randomX, y: -100, width: 45, height: 80, speed: enemySpeed });
+                    framesUntilSpawn = Math.max(15, 50 - (score / 5)); 
+                }
+            }
+
+            if (frameCount % 250 === 0) {
+                let randomX = Math.random() * (canvas.width - 40) + 20;
+                let possibleTypes = ['weapon'];
+                if (!shieldActive) possibleTypes.push('shield');
+                if (player.hp < player.maxHp) possibleTypes.push('health', 'health'); 
+                else possibleTypes.push('health');
+                
+                let selectedType = possibleTypes[Math.floor(Math.random() * possibleTypes.length)];
+                powerUps.push({ x: randomX, y: -50, radius: 15, speed: gameSpeed, type: selectedType });
+            }
+
+            powerUps = powerUps.filter(p => {
+                p.y += p.speed;
+                if (player.x < p.x + p.radius && player.x + player.width > p.x - p.radius && player.y < p.y + p.radius && player.y + player.height > p.y - p.radius) {
+                    if (p.type === 'shield') { shieldActive = true; playSound('upgrade'); } 
+                    else if (p.type === 'weapon') {
+                        if (weaponLevel < 3) { weaponLevel++; playSound('upgrade'); } 
+                        else { score += 50; playSound('score'); }
+                    } else if (p.type === 'health') {
+                        if (player.hp < player.maxHp) { player.hp++; playSound('heal'); } 
+                        else { score += 30; playSound('score'); }
+                    }
+                    return false; 
+                }
+                return p.y < canvas.height;
+            });
+
+            for (let i = 0; i < enemies.length; i++) {
+                enemies[i].y += enemies[i].speed;
+                if (player.x < enemies[i].x + enemies[i].width - 5 && player.x + player.width - 5 > enemies[i].x && player.y < enemies[i].y + enemies[i].height - 5 && player.y + player.height - 5 > enemies[i].y) {
+                    takeDamage();
+                    explosions.push({ x: enemies[i].x + enemies[i].width/2, y: enemies[i].y + enemies[i].height/2, radius: 5, maxRadius: 50, opacity: 1 });
+                    enemies.splice(i, 1); break; 
+                }
+            }
+
+            enemies = enemies.filter(enemy => {
+                if (enemy.y > canvas.height) { score += 10; playSound('score'); return false; }
+                return true;
+            });
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = "white";
+            for (let i = -60; i < canvas.height; i += 60) {
+                let yPos = i + (roadOffset % 60);
+                ctx.fillRect(canvas.width / 2 - 5, yPos, 10, 30);
+                ctx.fillStyle = "#ffcc00"; 
+                ctx.fillRect(5, yPos, 5, 30); ctx.fillRect(canvas.width - 10, yPos, 5, 30);
+                ctx.fillStyle = "white";
+            }
+
+            if (gameState === "PLAYING") {
+                
+                powerUps.forEach(p => {
+                    ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                    if (p.type === 'shield') {
+                        ctx.fillStyle = "#00e5ff"; ctx.fill(); ctx.shadowBlur = 15; ctx.shadowColor = "#00e5ff";
+                        ctx.fillStyle = "white"; ctx.font = "bold 16px Arial"; ctx.textAlign = "center"; ctx.fillText("S", p.x, p.y + 6);
+                    } else if (p.type === 'weapon') {
+                        ctx.fillStyle = "#ffcc00"; ctx.fill(); ctx.shadowBlur = 15; ctx.shadowColor = "#ffcc00";
+                        ctx.fillStyle = "red"; ctx.font = "bold 18px Arial"; ctx.textAlign = "center"; ctx.fillText("⭐", p.x, p.y + 6);
+                    } else if (p.type === 'health') {
+                        ctx.fillStyle = "#33ff33"; ctx.fill(); ctx.shadowBlur = 15; ctx.shadowColor = "#33ff33";
+                        ctx.fillStyle = "white"; ctx.font = "bold 20px Arial"; ctx.textAlign = "center"; ctx.fillText("+", p.x, p.y + 7);
+                    }
+                    ctx.shadowBlur = 0; ctx.textAlign = "left";
+                });
+
+                heavyMissiles.forEach(m => {
+                    ctx.shadowBlur = 20; ctx.shadowColor = "#ff5500";
+                    ctx.fillStyle = "#ffaa00"; 
+                    ctx.beginPath(); ctx.moveTo(m.x + m.width/2, m.y); ctx.lineTo(m.x + m.width, m.y + 15);
+                    ctx.lineTo(m.x + m.width, m.y + m.height); ctx.lineTo(m.x, m.y + m.height);
+                    ctx.lineTo(m.x, m.y + 15); ctx.fill();
+                    
+                    ctx.fillStyle = (frameCount % 4 < 2) ? "red" : "yellow";
+                    ctx.beginPath(); ctx.moveTo(m.x, m.y + m.height); ctx.lineTo(m.x + m.width/2, m.y + m.height + 20);
+                    ctx.lineTo(m.x + m.width, m.y + m.height); ctx.fill(); ctx.shadowBlur = 0;
+                });
+
+                lasers.forEach(l => { ctx.shadowBlur = 10; ctx.shadowColor = l.color; ctx.fillStyle = l.color; ctx.fillRect(l.x, l.y, l.width, l.height); ctx.shadowBlur = 0; });
+                bossLasers.forEach(l => { ctx.shadowBlur = 15; ctx.shadowColor = l.color; ctx.fillStyle = l.color; ctx.fillRect(l.x, l.y, l.width, l.height); ctx.shadowBlur = 0; });
+
+                if (boss.active) drawBoss();
+                if (player.hp === 1 && frameCount % 10 < 5) drawCar(player.x, player.y, "#ff3333", true); 
+                else drawCar(player.x, player.y, playerColor, true);
+
+                if (shieldActive) {
+                    ctx.beginPath(); ctx.arc(player.x + player.width / 2, player.y + player.height / 2, 55, 0, Math.PI * 2);
+                    ctx.strokeStyle = "rgba(0, 229, 255, 0.8)"; ctx.lineWidth = 4; ctx.stroke(); ctx.fillStyle = "rgba(0, 229, 255, 0.2)"; ctx.fill();
+                }
+                
+                enemies.forEach(enemy => drawCar(enemy.x, enemy.y, "#555", false)); 
+
+                explosions.forEach(exp => {
+                    ctx.beginPath(); ctx.arc(exp.x, exp.y, exp.radius, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(255, 69, 0, ${exp.opacity})`; ctx.fill();
+                });
+
+                ctx.fillStyle = "white"; ctx.font = "bold 20px Arial"; ctx.fillText("Score: " + score, 15, 35);
+                ctx.font = "14px Arial"; ctx.fillStyle = playerColor; ctx.fillText("Player: " + playerName, 15, 55);
+                ctx.fillStyle = "yellow"; ctx.fillText("GUN LVL: " + weaponLevel, 15, 75);
+                
+                let hearts = "";
+                for(let i=0; i<player.hp; i++) { hearts += "❤️ "; }
+                ctx.fillStyle = "white"; ctx.font = "20px Arial"; ctx.fillText(hearts, canvas.width - 90, 35);
+                
+                let timeElapsed = Date.now() - lastMissileTime;
+                if (timeElapsed >= missileCooldown) {
+                    ctx.fillStyle = "#ff5500"; ctx.font = "bold 14px Arial"; ctx.fillText("3x NUKES: READY", canvas.width - 130, 65);
+                } else {
+                    let secondsLeft = Math.ceil((missileCooldown - timeElapsed) / 1000);
+                    ctx.fillStyle = "gray"; ctx.font = "bold 14px Arial"; ctx.fillText("3x NUKES: " + secondsLeft + "s", canvas.width - 110, 65);
+                }
+
+                if (boss.active) {
+                    ctx.fillStyle = boss.glow; ctx.font = "bold 24px Arial"; ctx.textAlign = "center";
+                    ctx.fillText(`⚠️ LEVEL ${boss.level} BOSS ⚠️`, canvas.width / 2, 110); ctx.textAlign = "left";
+                }
+
+            } else if (gameState === "GAMEOVER" || gameState === "VICTORY") {
+                ctx.fillStyle = "rgba(0, 0, 0, 0.85)"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                
+                if (gameState === "VICTORY") {
+                    explosions.forEach(exp => {
+                        ctx.beginPath(); ctx.arc(exp.x, exp.y, exp.radius, 0, Math.PI * 2);
+                        ctx.fillStyle = exp.isFirework ? `rgba(${Math.floor(Math.random()*255)}, ${Math.floor(Math.random()*255)}, 255, ${exp.opacity})` : `rgba(255, 69, 0, ${exp.opacity})`;
+                        ctx.fill();
+                    });
+                }
+
+                ctx.textAlign = "center"; ctx.font = "bold 40px Arial";
+                
+                if (gameState === "VICTORY") {
+                    ctx.fillStyle = "#33ff33"; ctx.shadowBlur = 20; ctx.shadowColor = "#33ff33";
+                    ctx.fillText("YOU WIN!", canvas.width / 2, 80); ctx.shadowBlur = 0;
+                } else {
+                    ctx.fillStyle = "white"; ctx.fillText("GAME OVER!", canvas.width / 2, 80);
+                }
+                
+                ctx.font = "20px Arial"; ctx.fillStyle = "#ffcc00";
+                ctx.fillText(`${playerName}'s Score: ${score}`, canvas.width / 2, 120);
+                
+                ctx.fillStyle = playerColor; ctx.font = "bold 24px Arial";
+                ctx.fillText("🏆 TOP 5 PLAYERS 🏆", canvas.width / 2, 190);
+                
+                ctx.font = "18px Arial";
+                for(let i = 0; i < leaderBoard.length; i++) {
+                    if(leaderBoard[i].name === playerName && leaderBoard[i].score === score) ctx.fillStyle = "yellow";
+                    else ctx.fillStyle = "white";
+                    ctx.fillText(`${i + 1}. ${leaderBoard[i].name} - ${leaderBoard[i].score}`, canvas.width / 2, 230 + (i * 35));
+                }
+                
+                ctx.fillStyle = gameState === "VICTORY" ? "#00e5ff" : "#ff0055"; ctx.font = "bold 20px Arial";
+                ctx.fillText("Tap to Play Again", canvas.width / 2, canvas.height - 50); ctx.textAlign = "left"; 
+            }
+        }
+
+        // Action Functions
+        function fireLaser() {
+            let p = player; initAudio(); playSound('shoot');
+            if (weaponLevel === 1) {
+                lasers.push({ x: p.x + 10, y: p.y, width: 4, height: 15, speed: 15, dx: 0, color: "#00e5ff" });
+                lasers.push({ x: p.x + 30, y: p.y, width: 4, height: 15, speed: 15, dx: 0, color: "#00e5ff" });
+            } else if (weaponLevel === 2) {
+                lasers.push({ x: p.x + 20, y: p.y, width: 5, height: 15, speed: 15, dx: 0, color: "#33ff33" });
+                lasers.push({ x: p.x + 10, y: p.y, width: 5, height: 15, speed: 14, dx: -2, color: "#33ff33" }); 
+                lasers.push({ x: p.x + 30, y: p.y, width: 5, height: 15, speed: 14, dx: 2, color: "#33ff33" }); 
+            } else if (weaponLevel === 3) {
+                lasers.push({ x: p.x + 20, y: p.y, width: 6, height: 18, speed: 16, dx: 0, color: "#ffcc00" }); 
+                lasers.push({ x: p.x + 10, y: p.y, width: 6, height: 18, speed: 15, dx: -2.5, color: "#ffcc00" }); 
+                lasers.push({ x: p.x + 30, y: p.y, width: 6, height: 18, speed: 15, dx: 2.5, color: "#ffcc00" }); 
+                lasers.push({ x: p.x - 2, y: p.y+10, width: 6, height: 18, speed: 14, dx: -5, color: "#ffcc00" }); 
+                lasers.push({ x: p.x + 42, y: p.y+10, width: 6, height: 18, speed: 14, dx: 5, color: "#ffcc00" }); 
+            }
+        }
+
+        function fireNuke() {
+            let currentTime = Date.now();
+            if (currentTime - lastMissileTime >= missileCooldown) {
+                initAudio(); playSound('missile_launch');
+                heavyMissiles.push({ x: player.x + player.width/2 - 12, y: player.y, width: 24, height: 50, speed: 8 });
+                heavyMissiles.push({ x: player.x - 30, y: player.y + 20, width: 24, height: 50, speed: 8 });
+                heavyMissiles.push({ x: player.x + player.width + 6, y: player.y + 20, width: 24, height: 50, speed: 8 });
+                lastMissileTime = currentTime;
+            }
+        }
+
+        function loop() { update(); draw(); requestAnimationFrame(loop); }
+
+        // --- Keyboard Controls ---
+        document.addEventListener("keydown", (e) => {
+            if (gameState !== "PLAYING") return;
+            if (e.key === "ArrowLeft") player.dx = -player.speed;
+            if (e.key === "ArrowRight") player.dx = player.speed;
+            if (e.code === "Space" && !e.repeat) fireLaser();
+            if ((e.code === "KeyM" || e.key === "m" || e.key === "M") && !e.repeat) fireNuke();
+        });
+        document.addEventListener("keyup", (e) => {
+            if (e.key === "ArrowLeft" || e.key === "ArrowRight") player.dx = 0;
+        });
+
+        // --- Mobile Touch Controls ---
+        const btnLeft = document.getElementById("btnLeft");
+        const btnRight = document.getElementById("btnRight");
+        const btnFire = document.getElementById("btnFire");
+        const btnNuke = document.getElementById("btnNuke");
+
+        const moveLeft = (e) => { e.preventDefault(); if(gameState === "PLAYING") player.dx = -player.speed; };
+        const moveRight = (e) => { e.preventDefault(); if(gameState === "PLAYING") player.dx = player.speed; };
+        const stopMove = (e) => { e.preventDefault(); if(gameState === "PLAYING") player.dx = 0; };
+        
+        btnLeft.addEventListener("touchstart", moveLeft, {passive: false});
+        btnLeft.addEventListener("mousedown", moveLeft);
+        btnLeft.addEventListener("touchend", stopMove, {passive: false});
+        btnLeft.addEventListener("mouseup", stopMove);
+        btnLeft.addEventListener("mouseleave", stopMove);
+
+        btnRight.addEventListener("touchstart", moveRight, {passive: false});
+        btnRight.addEventListener("mousedown", moveRight);
+        btnRight.addEventListener("touchend", stopMove, {passive: false});
+        btnRight.addEventListener("mouseup", stopMove);
+        btnRight.addEventListener("mouseleave", stopMove);
+
+        const handleFire = (e) => { e.preventDefault(); if(gameState === "PLAYING") fireLaser(); };
+        btnFire.addEventListener("touchstart", handleFire, {passive: false});
+        btnFire.addEventListener("mousedown", handleFire);
+
+        const handleNuke = (e) => { e.preventDefault(); if(gameState === "PLAYING") fireNuke(); };
+        btnNuke.addEventListener("touchstart", handleNuke, {passive: false});
+        btnNuke.addEventListener("mousedown", handleNuke);
+
+        // Click on canvas to restart
+        canvas.addEventListener("mousedown", () => {
+            if (gameState === "GAMEOVER" || gameState === "VICTORY") { initAudio(); resetGame(); gameState = "PLAYING"; }
+        });
+        canvas.addEventListener("touchstart", (e) => {
+            if (gameState === "GAMEOVER" || gameState === "VICTORY") { e.preventDefault(); initAudio(); resetGame(); gameState = "PLAYING"; }
+        }, {passive: false});
+
+        loop(); 
+    </script>
+</body>
+</html>
